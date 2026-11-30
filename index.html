@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c1017">
+  <meta name="description" content="浏览自 2012 年起的 BTC/USD 周线，筛选连续涨跌，并比较信号出现后的高低点。">
+  <title>比特币周线研究 · BTC/USD</title>
+  <link rel="icon" type="image/png" sizes="32x32"
+    href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAYFBMVEVdQx6TazT3tV3/fwD9vmD//1X//wD////boVGvgD/3t1wAAAD/wmInGQn/qlUdEgX4uFz4t11nSiP+vmD3uVw4Jg/Ml0sSCgHorFe7ikRTOxv6uV3/f39BLROOaDJ2VSl5EwVKAAAAIHRSTlP//2UCogMBAf///QD+/wP/sUj//hj///////+CA////x19ZTgAAAFdSURBVHjahZOLkoMgDEVj2227IYioCD6q//+XDQ9FO9s1w4xKjslNCCBWK0vx1zuk530SotVjxTbqVojpfgT4D31DSoY3HbYyUIq24n2kxi9+UtUmAqJfI7vR9R3y8kaoI+GBH3GhsNnZ+mmHBiNyYUcA+P/gd9jbulNAlIgQA8T10YbvZpFG8jJQYLL2cWWgFFVMUFsZTNnBxRAVO2FNwIDiAEYqaexCWxKYUoAAGOfczEEMriEmEG1K6IEXS8EXA25VwRo0HQBkQEGzFQJiPACEM6voVmBkoNoBEmCQclj9XsQH4M3M+B+gFKfo6Qtg+q4vPJaSBOBDZEOFMqqgLHJfZqj/yXlqymUeG8XzVLCK1GvfqGOrWcPCEuwvba3eHZZMVUg75InYHTesxy3r/XHngZmHQRpe89bIODAiJ+ns4riA5jhyeWibOLT4ObTnY39+cc6v3vnl/X793yBiNAOArKJMAAAAAElFTkSuQmCC">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="site-header">
+    <div class="page-width site-header-inner">
+      <a class="wordmark" href="#main-content">
+        <span class="bitcoin-mark" aria-hidden="true">₿</span>
+        <span>比特币周线研究</span>
+      </a>
+      <div class="update-info">
+        <span class="update-dot" aria-hidden="true"></span>
+        <span>数据更新</span>
+        <span id="last-update">—</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-width" id="main-content" tabindex="-1">
+    <div class="instrument">
+      <div>
+        <p class="ticker">BTC<span>/</span>USD</p>
+        <h1>比特币周线</h1>
+        <p class="instrument-note">2012-01-02 至今 · 每周一 00:00 UTC 换周</p>
+      </div>
+      <div class="latest">
+        <div class="latest-context" id="latest-week">最新周线</div>
+        <div class="latest-values">
+          <span class="latest-price" id="latest-price">—</span>
+          <span class="latest-change" id="latest-change">—</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="panel chart-panel" aria-label="BTC/USD 周 K 线图">
+        <div class="chart-toolbar">
+          <div class="range-controls" role="group" aria-label="图表时间范围">
+            <button type="button" class="range-button" data-range="1y" aria-pressed="false">1 年</button>
+            <button type="button" class="range-button" data-range="3y" aria-pressed="false">3 年</button>
+            <button type="button" class="range-button" data-range="5y" aria-pressed="false">5 年</button>
+            <button type="button" class="range-button is-active" data-range="all" aria-pressed="true">全部</button>
+          </div>
+          <button type="button" class="range-button scale-button is-active" id="log-scale" aria-pressed="true" aria-label="对数价格坐标">对数坐标</button>
+        </div>
+        <div class="ohlc">
+          <div class="ohlc-week"><span id="ohlc-date">—</span><span id="ohlc-status"></span></div>
+          <dl class="ohlc-values">
+            <div><dt>开</dt><dd id="ohlc-open">—</dd></div>
+            <div><dt>高</dt><dd id="ohlc-high">—</dd></div>
+            <div><dt>低</dt><dd id="ohlc-low">—</dd></div>
+            <div><dt>收</dt><dd id="ohlc-close">—</dd></div>
+          </dl>
+        </div>
+        <div class="chart-stage">
+          <div id="chart" role="img" aria-label="BTC/USD 周线交互式蜡烛图。可通过下方样本表定位连续涨跌。"></div>
+          <p id="chart-status" class="chart-status" role="status">正在加载周线行情…</p>
+          <noscript><p class="chart-status">请启用 JavaScript 以浏览图表和历史统计。</p></noscript>
+        </div>
+      </section>
+
+      <section class="panel filters" aria-labelledby="filters-title">
+        <h2 id="filters-title">连续涨跌筛选</h2>
+        <fieldset class="filter-field">
+          <legend>走势</legend>
+          <div class="direction-controls">
+            <button type="button" class="direction-button is-active" data-direction="down" aria-pressed="true">
+              <span class="direction-arrow" aria-hidden="true">↘</span> 连跌
+            </button>
+            <button type="button" class="direction-button" data-direction="up" aria-pressed="false">
+              <span class="direction-arrow" aria-hidden="true">↗</span> 连涨
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset class="filter-field">
+          <legend>连续周数</legend>
+          <div class="length-controls">
+            <button type="button" class="length-button is-active" data-length="3" aria-pressed="true" aria-label="连续 3 周">3</button>
+            <button type="button" class="length-button" data-length="4" aria-pressed="false" aria-label="连续 4 周">4</button>
+            <button type="button" class="length-button" data-length="5" aria-pressed="false" aria-label="连续 5 周">5</button>
+            <button type="button" class="length-button" data-length="6" aria-pressed="false" aria-label="连续 6 周">6</button>
+            <button type="button" class="length-button" data-length="7" aria-pressed="false" aria-label="连续 7 周">7</button>
+            <button type="button" class="length-button" data-length="8" aria-pressed="false" aria-label="连续 8 周">8</button>
+          </div>
+          <label class="input-row">
+            <span>自定义周数</span>
+            <input id="custom-length" type="number" min="3" step="1" inputmode="numeric" placeholder="输入周数">
+          </label>
+        </fieldset>
+
+        <label class="input-row filter-field">
+          <span>匹配方式</span>
+          <select id="match-mode">
+            <option value="exact" selected>恰好 N 周</option>
+            <option value="atleast">至少 N 周</option>
+          </select>
+        </label>
+
+        <div class="extrema-settings">
+          <button type="button" class="extrema-button" id="extrema-toggle" aria-pressed="false" aria-controls="extrema-options">
+            <span>见顶 / 见底分析</span>
+            <span class="switch-track" aria-hidden="true"></span>
+          </button>
+          <div id="extrema-options" hidden>
+            <label class="input-row">
+              <span>向后观察</span>
+              <select id="lookahead">
+                <option value="4">4 周</option>
+                <option value="8">8 周</option>
+                <option value="12" selected>12 周</option>
+                <option value="26">26 周</option>
+                <option value="52">52 周</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <details class="methodology">
+          <summary>统计口径</summary>
+          <div>
+            <p>周涨跌以本周收盘价相对上周收盘价计算，平盘中断连续走势。统计使用已收盘周线。</p>
+            <p>恰好 N 周在下一周收盘确认走势结束，信号记在连续走势的最后一周。至少 N 周在第一次达到 N 周时记为信号。</p>
+            <p>见底取信号周之后观察期内的最低价，见顶取最高价。幅度以信号周收盘价为基准，时间按周计。极值出现在观察期最末周时，走势可能在窗口外延续。趋势反转需结合后续行情确认。</p>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <section class="panel results" aria-labelledby="results-title">
+      <div class="results-header">
+        <h2 id="results-title">历史样本</h2>
+        <p id="results-meta"></p>
+      </div>
+      <div class="summary-grid" role="group" aria-label="样本摘要">
+        <dl class="base-summary">
+          <div class="summary-item">
+            <dt>样本数</dt>
+            <dd id="summary-count" aria-live="polite">—</dd>
+          </div>
+          <div class="summary-item">
+            <dt>中位累计涨跌幅</dt>
+            <dd id="summary-change">—</dd>
+          </div>
+        </dl>
+        <dl id="extrema-summary" class="extra-summary" hidden>
+          <div class="summary-item">
+            <dt>中位极值等待</dt>
+            <dd id="summary-weeks">—</dd>
+          </div>
+          <div class="summary-item">
+            <dt>中位极值幅度</dt>
+            <dd id="summary-move">—</dd>
+          </div>
+        </dl>
+      </div>
+      <p id="formula-note" class="formula-note" hidden></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="历史样本明细">
+        <table aria-labelledby="results-title">
+          <thead id="results-head"></thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+      <p id="results-empty" class="results-empty" hidden>当前筛选没有匹配的历史样本。</p>
+    </section>
+  </main>
+
+  <footer class="page-width site-footer">
+    <div class="footer-sources">
+      <span>行情 <a id="data-source">—</a></span>
+      <span>图表 <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></span>
+    </div>
+    <a href="#main-content">返回图表 ↑</a>
+  </footer>
+
+  <script src="./vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="./app.js" type="module"></script>
+</body>
+</html>
