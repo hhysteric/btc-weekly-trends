@@ -93,6 +93,8 @@
             <button type="button" class="length-button" data-length="6" aria-pressed="false" aria-label="连续 6 周">6</button>
             <button type="button" class="length-button" data-length="7" aria-pressed="false" aria-label="连续 7 周">7</button>
             <button type="button" class="length-button" data-length="8" aria-pressed="false" aria-label="连续 8 周">8</button>
+            <button type="button" class="length-button" data-length="9" aria-pressed="false" aria-label="连续 9 周">9</button>
+            <button type="button" class="length-button" data-length="10" aria-pressed="false" aria-label="连续 10 周">10</button>
           </div>
           <label class="input-row">
             <span>自定义周数</span>
@@ -140,7 +142,7 @@
 
     <section class="panel results" aria-labelledby="results-title">
       <div class="results-header">
-        <h2 id="results-title">历史样本</h2>
+        <h2 id="results-title" tabindex="-1">历史样本</h2>
         <p id="results-meta"></p>
       </div>
       <div class="summary-grid" role="group" aria-label="样本摘要">
@@ -172,7 +174,10 @@
           <tbody id="results-body"></tbody>
         </table>
       </div>
-      <p id="results-empty" class="results-empty" hidden>当前筛选没有匹配的历史样本。</p>
+      <div id="results-empty" class="results-empty" hidden>
+        <p id="results-empty-message"></p>
+        <button type="button" class="range-button" id="view-at-least" hidden></button>
+      </div>
     </section>
   </main>
 

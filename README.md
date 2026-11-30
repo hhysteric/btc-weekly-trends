@@ -2,7 +2,7 @@
 
 [打开网站](https://hhysteric.github.io/btc-weekly-trends/)
 
-查看从 2012-01-02 开始的 Bitstamp BTC/USD 周线。切换连续上涨或下跌，选择 3–8 周或输入自定义周数。点击样本日期可在图表中定位。图表使用 TradingView Lightweight Charts™ 5.1.0。
+查看从 2012-01-02 开始的 Bitstamp BTC/USD 周线。切换连续上涨或下跌，选择 3–10 周或输入自定义周数。点击样本日期可在图表中定位。图表使用 TradingView Lightweight Charts™ 5.1.0。
 
 ## 统计口径
 

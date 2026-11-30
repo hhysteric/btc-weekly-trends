@@ -10,6 +10,7 @@ const matchMode = byId('match-mode');
 const lookahead = byId('lookahead');
 const logButton = byId('log-scale');
 const extremaButton = byId('extrema-toggle');
+const viewAtLeast = byId('view-at-least');
 const head = byId('results-head');
 const body = byId('results-body');
 const money = new Intl.NumberFormat('en-US', {
@@ -289,17 +290,17 @@ function renderTable(outcomeLabel) {
     fragment.append(row);
   }
   body.replaceChildren(fragment);
-  byId('results-empty').hidden = samples.length > 0;
 }
 
 function refreshResults() {
   if (!weeks.length) return;
   const horizon = Number(lookahead.value);
-  const streaks = findStreaks(weeks, {
+  const filter = {
     direction: state.direction,
     count: state.length,
     mode: matchMode.value === 'exact' ? 'exact' : 'atLeast',
-  });
+  };
+  const streaks = findStreaks(weeks, filter);
   const oldSignal = selected?.streak.signal.time;
   samples = streaks.map(streak => ({ streak, extreme: state.extrema ? getTurningPoint(weeks, streak, horizon) : null }));
   selected = samples.find(({ streak }) => streak.signal.time === oldSignal) ?? null;
@@ -307,6 +308,19 @@ function refreshResults() {
   renderSummary(outcomeLabel, horizon);
   renderTable(outcomeLabel);
   renderMarkers();
+
+  byId('results-empty').hidden = streaks.length > 0;
+  if (!streaks.length) {
+    const alternatives = filter.mode === 'exact'
+      ? findStreaks(weeks, { ...filter, mode: 'atLeast' }).length
+      : 0;
+    const alternateMode = '至少 ' + filter.count + ' 周';
+    byId('results-empty-message').textContent = alternatives
+      ? '当前筛选没有匹配的历史样本。按「' + alternateMode + '」筛选有 ' + alternatives + ' 个样本。'
+      : '当前筛选没有匹配的历史样本。';
+    viewAtLeast.hidden = alternatives === 0;
+    viewAtLeast.textContent = '查看' + alternateMode;
+  }
 }
 
 function setLength(count, isCustom) {
@@ -362,6 +376,11 @@ extremaButton.addEventListener('click', () => {
   refreshResults();
 });
 matchMode.addEventListener('change', refreshResults);
+viewAtLeast.addEventListener('click', () => {
+  matchMode.value = 'atleast';
+  refreshResults();
+  byId('results-title').focus({ preventScroll: true });
+});
 lookahead.addEventListener('change', refreshResults);
 
 async function load() {
