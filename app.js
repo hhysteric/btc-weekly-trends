@@ -53,12 +53,34 @@ function chartTime(time) {
     .toISOString().slice(0, 10);
 }
 
+function previousWeeklyClose(candle) {
+  const previousDate = new Date(Date.parse(candle.time) - week).toISOString().slice(0, 10);
+  const previous = candleByDate.get(previousDate);
+  return previous?.complete && previous.close > 0 ? previous.close : null;
+}
+
+function showPriceChange(id, price, baseline) {
+  const element = byId(id);
+  if (baseline === null) {
+    element.textContent = '—';
+    delete element.dataset.tone;
+    return;
+  }
+  const change = (price / baseline - 1) * 100;
+  element.textContent = percentage(change);
+  tone(element, change);
+}
+
 function renderOhlc(candle) {
   byId('ohlc-date').textContent = candle.time;
   byId('ohlc-status').textContent = candle.complete ? '' : '未收盘';
   for (const field of ['open', 'high', 'low', 'close']) {
     byId('ohlc-' + field).textContent = money.format(candle[field]);
   }
+  const baseline = previousWeeklyClose(candle);
+  showPriceChange('ohlc-change', candle.close, baseline);
+  showPriceChange('ohlc-high-change', candle.high, baseline);
+  showPriceChange('ohlc-low-change', candle.low, baseline);
 }
 
 function applyRange() {
@@ -114,6 +136,13 @@ function buildChart() {
     const candle = candleByDate.get(date);
     renderOhlc(candle ?? weeks.at(-1));
   });
+  chart.subscribeClick(event => {
+    if (event.time === undefined) return;
+    const candle = candleByDate.get(chartTime(event.time));
+    if (!candle) return;
+    pinnedDate = candle.time;
+    renderOhlc(candle);
+  });
 }
 
 function renderHeader(snapshot) {
@@ -122,12 +151,7 @@ function renderHeader(snapshot) {
   latestWeek.dateTime = latest.time;
   latestWeek.textContent = latest.time + (latest.complete ? ' 周线已收盘' : ' 周线未收盘');
   byId('latest-price').textContent = money.format(latest.close);
-  const prior = weeks.at(-2);
-  if (Date.parse(latest.time) - Date.parse(prior.time) === week) {
-    const change = (latest.close / prior.close - 1) * 100;
-    byId('latest-change').textContent = percentage(change);
-    tone(byId('latest-change'), change);
-  }
+  showPriceChange('latest-change', latest.close, previousWeeklyClose(latest));
   renderOhlc(latest);
 
   const update = new Date(snapshot.updatedAt);

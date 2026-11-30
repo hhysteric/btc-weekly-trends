@@ -63,6 +63,14 @@
             <div><dt>收</dt><dd id="ohlc-close">—</dd></div>
           </dl>
         </div>
+        <div class="ohlc-comparison" role="group" aria-labelledby="ohlc-change-basis">
+          <span class="ohlc-change-basis" id="ohlc-change-basis">较上周收盘</span>
+          <dl class="ohlc-change-values">
+            <div><dt>周涨跌幅</dt><dd id="ohlc-change">—</dd></div>
+            <div><dt>周内最高</dt><dd id="ohlc-high-change">—</dd></div>
+            <div><dt>周内最低</dt><dd id="ohlc-low-change">—</dd></div>
+          </dl>
+        </div>
         <div class="chart-stage">
           <div id="chart" role="img" aria-label="BTC/USD 周线交互式蜡烛图。可通过下方样本表定位连续涨跌。"></div>
           <p id="chart-status" class="chart-status" role="status">正在加载周线行情…</p>
@@ -132,7 +140,8 @@
         <details class="methodology">
           <summary>统计口径</summary>
           <div>
-            <p>周涨跌以本周收盘价相对上周收盘价计算，平盘中断连续走势。统计使用已收盘周线。</p>
+            <p>周涨跌幅、周内最高和最低变动分别以本周收盘价、最高价和最低价相对上周收盘价计算。缺少上周收盘价时显示「—」，未收盘周的数值会随行情变化。</p>
+            <p>连续涨跌统计使用已收盘周线，平盘中断连续走势。</p>
             <p>恰好 N 周在下一周收盘确认走势结束，信号记在连续走势的最后一周。至少 N 周在第一次达到 N 周时记为信号。</p>
             <p>见底取信号周之后观察期内的最低价，见顶取最高价。幅度以信号周收盘价为基准，时间按周计。极值出现在观察期最末周时，走势可能在窗口外延续。趋势反转需结合后续行情确认。</p>
           </div>
