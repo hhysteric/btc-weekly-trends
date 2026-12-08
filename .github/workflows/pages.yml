@@ -31,9 +31,9 @@ jobs:
       - name: Stage website files
         run: |
           mkdir _site
-          cp index.html styles.css app.js analytics.js _site/
+          cp index.html styles.css app.js analytics.js events.js _site/
           mkdir _site/data
-          cp data/btc-weekly.json data/README.md _site/data/
+          cp data/btc-weekly.json data/btc-daily.json data/README.md _site/data/
           cp -R vendor _site/
       - uses: actions/upload-pages-artifact@v4
         with:

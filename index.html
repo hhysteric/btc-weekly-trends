@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0c1017">
-  <meta name="description" content="浏览自 2012 年起的 BTC/USD 周线，筛选连续涨跌，并比较信号出现后的高低点。">
+  <meta name="description" content="浏览自 2012 年起的 BTC/USD 日线和周线，标记历史事件，筛选周线连续涨跌并比较后续高低点。">
   <title>比特币周线研究 · BTC/USD</title>
   <link rel="icon" type="image/png" sizes="32x32"
     href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAYFBMVEVdQx6TazT3tV3/fwD9vmD//1X//wD////boVGvgD/3t1wAAAD/wmInGQn/qlUdEgX4uFz4t11nSiP+vmD3uVw4Jg/Ml0sSCgHorFe7ikRTOxv6uV3/f39BLROOaDJ2VSl5EwVKAAAAIHRSTlP//2UCogMBAf///QD+/wP/sUj//hj///////+CA////x19ZTgAAAFdSURBVHjahZOLkoMgDEVj2227IYioCD6q//+XDQ9FO9s1w4xKjslNCCBWK0vx1zuk530SotVjxTbqVojpfgT4D31DSoY3HbYyUIq24n2kxi9+UtUmAqJfI7vR9R3y8kaoI+GBH3GhsNnZ+mmHBiNyYUcA+P/gd9jbulNAlIgQA8T10YbvZpFG8jJQYLL2cWWgFFVMUFsZTNnBxRAVO2FNwIDiAEYqaexCWxKYUoAAGOfczEEMriEmEG1K6IEXS8EXA25VwRo0HQBkQEGzFQJiPACEM6voVmBkoNoBEmCQclj9XsQH4M3M+B+gFKfo6Qtg+q4vPJaSBOBDZEOFMqqgLHJfZqj/yXlqymUeG8XzVLCK1GvfqGOrWcPCEuwvba3eHZZMVUg75InYHTesxy3r/XHngZmHQRpe89bIODAiJ+ns4riA5jhyeWibOLT4ObTnY39+cc6v3vnl/X793yBiNAOArKJMAAAAAElFTkSuQmCC">
@@ -31,8 +31,8 @@
     <div class="instrument">
       <div>
         <p class="ticker">BTC<span>/</span>USD</p>
-        <h1>比特币周线</h1>
-        <p class="instrument-note">2012-01-02 至今 · 每周一 00:00 UTC 换周</p>
+        <h1 id="instrument-title">比特币周线</h1>
+        <p class="instrument-note" id="instrument-note">2012-01-02 至今 · 每周一 00:00 UTC 换周</p>
       </div>
       <div class="latest">
         <div class="latest-context" id="latest-week">最新周线</div>
@@ -44,8 +44,12 @@
     </div>
 
     <div class="workspace">
-      <section class="panel chart-panel" aria-label="BTC/USD 周 K 线图">
+      <section class="panel chart-panel" id="chart-panel" aria-label="BTC/USD 周 K 线图">
         <div class="chart-toolbar">
+          <div class="interval-controls" role="group" aria-label="K 线周期">
+            <button type="button" class="range-button interval-button" data-interval="daily" aria-pressed="false">日线</button>
+            <button type="button" class="range-button interval-button is-active" data-interval="weekly" aria-pressed="true">周线</button>
+          </div>
           <div class="range-controls" role="group" aria-label="图表时间范围">
             <button type="button" class="range-button" data-range="1y" aria-pressed="false">1 年</button>
             <button type="button" class="range-button" data-range="3y" aria-pressed="false">3 年</button>
@@ -66,9 +70,9 @@
         <div class="ohlc-comparison" role="group" aria-labelledby="ohlc-change-basis">
           <span class="ohlc-change-basis" id="ohlc-change-basis">较上周收盘</span>
           <dl class="ohlc-change-values">
-            <div><dt>周涨跌幅</dt><dd id="ohlc-change">—</dd></div>
-            <div><dt>周内最高</dt><dd id="ohlc-high-change">—</dd></div>
-            <div><dt>周内最低</dt><dd id="ohlc-low-change">—</dd></div>
+            <div><dt id="ohlc-change-label">周涨跌幅</dt><dd id="ohlc-change">—</dd></div>
+            <div><dt id="ohlc-high-change-label">周内最高</dt><dd id="ohlc-high-change">—</dd></div>
+            <div><dt id="ohlc-low-change-label">周内最低</dt><dd id="ohlc-low-change">—</dd></div>
           </dl>
         </div>
         <div class="chart-stage">
@@ -76,10 +80,25 @@
           <p id="chart-status" class="chart-status" role="status">正在加载周线行情…</p>
           <noscript><p class="chart-status">请启用 JavaScript 以浏览图表和历史统计。</p></noscript>
         </div>
+        <div class="event-annotations">
+          <div class="event-toolbar">
+            <h2 id="events-title">历史事件</h2>
+            <div class="event-filters" role="group" aria-labelledby="events-title">
+              <button type="button" data-event-category="halving" aria-pressed="false" aria-controls="events-panel">减半</button>
+              <button type="button" data-event-category="fork" aria-pressed="false" aria-controls="events-panel">分叉</button>
+              <button type="button" data-event-category="etf" aria-pressed="false" aria-controls="events-panel">现货 ETF</button>
+            </div>
+          </div>
+          <div id="events-panel" hidden>
+            <ul id="events-list" aria-label="已选事件"></ul>
+            <p id="events-empty" hidden>没有可显示的事件。</p>
+            <div id="event-detail" hidden></div>
+          </div>
+        </div>
       </section>
 
       <section class="panel filters" aria-labelledby="filters-title">
-        <h2 id="filters-title">连续涨跌筛选</h2>
+        <h2 id="filters-title">周线连续涨跌筛选</h2>
         <fieldset class="filter-field">
           <legend>走势</legend>
           <div class="direction-controls">
@@ -140,7 +159,7 @@
         <details class="methodology">
           <summary>统计口径</summary>
           <div>
-            <p>周涨跌幅、周内最高和最低变动分别以本周收盘价、最高价和最低价相对上周收盘价计算。缺少上周收盘价时显示「—」，未收盘周的数值会随行情变化。</p>
+            <p>图中涨跌幅、区间最高和最低变动，分别以本周期收盘价、最高价和最低价相对前一周期收盘价计算。缺少前一周期收盘价时显示「—」，未收盘周期的数值会随行情变化。</p>
             <p>连续涨跌统计使用已收盘周线，平盘中断连续走势。</p>
             <p>恰好 N 周在下一周收盘确认走势结束，信号记在连续走势的最后一周。至少 N 周在第一次达到 N 周时记为信号。</p>
             <p>见底取信号周之后观察期内的最低价，见顶取最高价。幅度以信号周收盘价为基准，时间按周计。极值出现在观察期最末周时，走势可能在窗口外延续。趋势反转需结合后续行情确认。</p>

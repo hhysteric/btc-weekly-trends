@@ -1,7 +1,10 @@
 import { findStreaks, getTurningPoint } from './analytics.js';
+import { eventCategories, marketEvents } from './events.js';
 
 const byId = id => document.getElementById(id);
 const ranges = [...document.querySelectorAll('[data-range]')];
+const intervalButtons = [...document.querySelectorAll('[data-interval]')];
+const eventButtons = [...document.querySelectorAll('[data-event-category]')];
 const directions = [...document.querySelectorAll('[data-direction]')];
 const lengths = [...document.querySelectorAll('[data-length]')];
 const chartElement = byId('chart');
@@ -23,10 +26,20 @@ const displayDate = new Intl.DateTimeFormat('zh-CN', {
 const color = { up: '#35c69c', down: '#f47578', extreme: '#f8b85d' };
 const day = 24 * 60 * 60 * 1000;
 const week = 7 * day;
-const state = { range: 'all', log: true, direction: 'down', length: 3, extrema: false };
+const intervals = {
+  weekly: { key: 'weeks', unit: '周', duration: week, note: '每周一 00:00 UTC 换周' },
+  daily: { key: 'days', unit: '日', duration: day, note: '每日 00:00 UTC 换日' },
+};
+const state = { interval: 'weekly', range: 'all', log: true, direction: 'down', length: 3, extrema: false };
+const activeCategories = new Set();
+const snapshots = new Map();
 
 let weeks = [];
+let candles = [];
 let candleByDate = new Map();
+let selectedEvent;
+let chartFocus;
+let intervalRequest = 0;
 let chart;
 let series;
 let markers;
@@ -53,8 +66,12 @@ function chartTime(time) {
     .toISOString().slice(0, 10);
 }
 
-function previousWeeklyClose(candle) {
-  const previousDate = new Date(Date.parse(candle.time) - week).toISOString().slice(0, 10);
+function isoDate(timestamp) {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function previousClose(candle) {
+  const previousDate = isoDate(Date.parse(candle.time) - intervals[state.interval].duration);
   const previous = candleByDate.get(previousDate);
   return previous?.complete && previous.close > 0 ? previous.close : null;
 }
@@ -72,12 +89,13 @@ function showPriceChange(id, price, baseline) {
 }
 
 function renderOhlc(candle) {
+  if (!candle) return;
   byId('ohlc-date').textContent = candle.time;
   byId('ohlc-status').textContent = candle.complete ? '' : '未收盘';
   for (const field of ['open', 'high', 'low', 'close']) {
     byId('ohlc-' + field).textContent = money.format(candle[field]);
   }
-  const baseline = previousWeeklyClose(candle);
+  const baseline = previousClose(candle);
   showPriceChange('ohlc-change', candle.close, baseline);
   showPriceChange('ohlc-high-change', candle.high, baseline);
   showPriceChange('ohlc-low-change', candle.low, baseline);
@@ -89,9 +107,10 @@ function applyRange() {
     scale.fitContent();
     return;
   }
-  const last = weeks.length - 1;
-  const visibleWeeks = Number.parseInt(state.range, 10) * 52;
-  scale.setVisibleLogicalRange({ from: Math.max(0, last - visibleWeeks + 1), to: last + 2 });
+  const last = candles.at(-1).time;
+  const start = new Date(last);
+  start.setUTCFullYear(start.getUTCFullYear() - Number.parseInt(state.range, 10));
+  scale.setVisibleRange({ from: isoDate(start), to: last });
 }
 
 function setScale() {
@@ -115,7 +134,7 @@ function buildChart() {
     grid: { vertLines: { color: '#20293a' }, horzLines: { color: '#20293a' } },
     crosshair: { mode: lw.CrosshairMode.Normal },
     rightPriceScale: { borderColor: '#283242', scaleMargins: { top: 0.14, bottom: 0.10 } },
-    timeScale: { borderColor: '#283242', minBarSpacing: 0.1, rightOffset: 2, fixLeftEdge: true },
+    timeScale: { borderColor: '#283242', minBarSpacing: 0.02, rightOffset: 2, fixLeftEdge: true },
   });
   series = chart.addSeries(lw.CandlestickSeries, {
     upColor: color.up,
@@ -126,15 +145,13 @@ function buildChart() {
     priceLineStyle: lw.LineStyle.Dotted,
     priceLineColor: '#718099',
   });
-  series.setData(weeks.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
   markers = lw.createSeriesMarkers(series, []);
   setScale();
-  applyRange();
   chartElement.addEventListener('pointermove', () => { pinnedDate = null; }, { capture: true });
   chart.subscribeCrosshairMove(event => {
     const date = pinnedDate ?? (event.time === undefined ? null : chartTime(event.time));
     const candle = candleByDate.get(date);
-    renderOhlc(candle ?? weeks.at(-1));
+    renderOhlc(candle ?? candles.at(-1));
   });
   chart.subscribeClick(event => {
     if (event.time === undefined) return;
@@ -142,16 +159,28 @@ function buildChart() {
     if (!candle) return;
     pinnedDate = candle.time;
     renderOhlc(candle);
+    const events = activeEvents().filter(item => item.time === candle.time);
+    const eventAtTime = events.find(item => item.event === selectedEvent) ?? events[0];
+    if (eventAtTime) selectEvent(eventAtTime.event);
   });
 }
 
 function renderHeader(snapshot) {
-  const latest = weeks.at(-1);
+  const latest = candles.at(-1);
+  const { unit, note } = intervals[state.interval];
   const latestWeek = byId('latest-week');
+  byId('instrument-title').textContent = '比特币' + unit + '线';
+  byId('instrument-note').textContent = candles[0].time + ' 至今 · ' + note;
+  byId('chart-panel').setAttribute('aria-label', 'BTC/USD ' + unit + ' K 线图');
+  chartElement.setAttribute('aria-label', 'BTC/USD ' + unit + '线交互式蜡烛图。可通过历史事件和样本日期定位。');
+  byId('ohlc-change-label').textContent = unit + '涨跌幅';
+  byId('ohlc-high-change-label').textContent = unit + '内最高';
+  byId('ohlc-low-change-label').textContent = unit + '内最低';
+  byId('ohlc-change-basis').textContent = state.interval === 'weekly' ? '较上周收盘' : '较前一日收盘';
   latestWeek.dateTime = latest.time;
-  latestWeek.textContent = latest.time + (latest.complete ? ' 周线已收盘' : ' 周线未收盘');
+  latestWeek.textContent = latest.time + ' ' + unit + '线' + (latest.complete ? '已收盘' : '未收盘');
   byId('latest-price').textContent = money.format(latest.close);
-  showPriceChange('latest-change', latest.close, previousWeeklyClose(latest));
+  showPriceChange('latest-change', latest.close, previousClose(latest));
   renderOhlc(latest);
 
   const update = new Date(snapshot.updatedAt);
@@ -228,9 +257,122 @@ function appendCell(row, value, { numeric = false, change } = {}) {
   row.append(cell);
 }
 
+function activeEvents() {
+  return marketEvents.filter(event => activeCategories.has(event.category)).map(event => {
+    const date = new Date(event.date);
+    const monday = isoDate(date.getTime() - ((date.getUTCDay() + 6) % 7) * day);
+    return { event, time: state.interval === 'weekly' ? monday : event.date };
+  }).filter(({ time }) => candleByDate.has(time));
+}
+
+function renderEventList(events) {
+  byId('events-panel').hidden = activeCategories.size === 0;
+  byId('events-empty').hidden = events.length > 0;
+  const fragment = document.createDocumentFragment();
+  for (const { event } of [...events].reverse()) {
+    const item = document.createElement('li');
+    item.dataset.category = event.category;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.eventId = event.id;
+    updatePressed(button, event === selectedEvent);
+    const date = document.createElement('time');
+    date.dateTime = event.date;
+    date.textContent = event.date;
+    const title = document.createElement('span');
+    title.textContent = event.title;
+    button.append(date, title);
+    button.addEventListener('click', () => selectEvent(event, true, true));
+    item.append(button);
+    fragment.append(item);
+  }
+  byId('events-list').replaceChildren(fragment);
+}
+
+function selectEvent(event, recenter = false, scroll = false) {
+  if (chartFocus?.event && chartFocus.event !== event) chartFocus = null;
+  selectedEvent = event;
+  for (const button of byId('events-list').querySelectorAll('button')) {
+    updatePressed(button, button.dataset.eventId === event?.id);
+  }
+  const detail = byId('event-detail');
+  detail.hidden = !event;
+  detail.replaceChildren();
+  if (event) {
+    const title = document.createElement('strong');
+    title.textContent = event.date + ' UTC · ' + event.title;
+    detail.append(title, document.createTextNode(' ' + event.description));
+    const sources = [{ label: '事件来源', url: event.sourceUrl }, ...(event.additionalSources ?? [])];
+    for (const { label, url } of sources) {
+      const source = document.createElement('a');
+      source.href = url;
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      source.textContent = label;
+      detail.append(' ', source);
+    }
+    if (recenter) {
+      chartFocus = { event };
+      focusEvent(event, scroll);
+    }
+  }
+  renderMarkers();
+}
+
+function focusEvent(event, scroll = false) {
+  const entry = activeEvents().find(item => item.event === event);
+  if (!chart || !entry) return;
+  const time = Date.parse(entry.time);
+  const padding = state.interval === 'daily' ? 30 * day : 12 * week;
+  focusCandle(entry.time, time - padding, time + padding, scroll);
+}
+
+function toggleEvents(button) {
+  const category = button.dataset.eventCategory;
+  const enabled = !activeCategories.has(category);
+  if (enabled) activeCategories.add(category);
+  else activeCategories.delete(category);
+  updatePressed(button, enabled);
+  const events = activeEvents();
+  renderEventList(events);
+  if (!enabled) {
+    if (chartFocus?.event?.category === category) chartFocus = null;
+    selectEvent(selectedEvent?.category === category ? events.at(-1)?.event : selectedEvent);
+    return;
+  }
+  const matching = events.filter(item => item.event.category === category);
+  const range = chart?.timeScale().getVisibleRange();
+  const visible = range && matching.findLast(item =>
+    item.time >= chartTime(range.from) && item.time <= chartTime(range.to));
+  const event = visible?.event ?? matching.at(-1)?.event;
+  if (event) selectEvent(event, Boolean(chart && !visible));
+  else renderMarkers();
+}
+
+function signalCandleDate(weekDate) {
+  if (state.interval === 'weekly') return weekDate;
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = isoDate(Date.parse(weekDate) + offset * day);
+    if (candleByDate.has(date)) return date;
+  }
+}
+
+function extremeCandleDate(sample) {
+  const { extreme, streak } = sample;
+  const weekDate = extreme.candle.time;
+  if (state.interval === 'weekly') return weekDate;
+  const field = streak.direction === 'down' ? 'low' : 'high';
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = isoDate(Date.parse(weekDate) + offset * day);
+    if (candleByDate.get(date)?.[field] === extreme.price) return date;
+  }
+  return signalCandleDate(weekDate);
+}
+
 function renderMarkers() {
+  if (!markers) return;
   const plotted = samples.map(({ streak }) => ({
-    time: streak.signal.time,
+    time: signalCandleDate(streak.signal.time),
     position: streak.direction === 'down' ? 'belowBar' : 'aboveBar',
     color: color[streak.direction],
     shape: streak.direction === 'down' ? 'arrowDown' : 'arrowUp',
@@ -238,35 +380,55 @@ function renderMarkers() {
   }));
   if (selected?.extreme?.candle) {
     plotted.push({
-      time: selected.extreme.candle.time,
+      time: extremeCandleDate(selected),
       position: selected.streak.direction === 'down' ? 'belowBar' : 'aboveBar',
       color: color.extreme,
       shape: 'circle',
       size: 1.1,
     });
   }
-  plotted.sort((a, b) => a.time.localeCompare(b.time));
-  markers?.setMarkers(plotted);
+  for (const { event, time } of activeEvents()) {
+    const highlighted = event === selectedEvent;
+    plotted.push({
+      time,
+      position: 'aboveBar',
+      color: eventCategories[event.category].color,
+      shape: 'circle',
+      size: highlighted ? 1.1 : 0.75,
+      text: highlighted ? event.date : undefined,
+    });
+  }
+  const available = plotted.filter(marker => candleByDate.has(marker.time));
+  available.sort((a, b) => a.time.localeCompare(b.time));
+  markers.setMarkers(available);
+}
+
+function focusCandle(date, from, to, scroll = false) {
+  const candle = candleByDate.get(date);
+  if (!chart || !candle) return;
+  pinnedDate = date;
+  for (const button of ranges) updatePressed(button, false);
+  chart.timeScale().setVisibleRange({ from: isoDate(from), to: isoDate(to) });
+  if (scroll) chartElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+  chart.setCrosshairPosition(candle.close, date, series);
+  renderOhlc(candle);
+}
+
+function focusSample(sample, date, scroll = false) {
+  const target = date === sample.streak.signal.time ? signalCandleDate(date) : extremeCandleDate(sample);
+  const previous = sample.extreme?.candle?.time ?? sample.streak.end.time;
+  const first = Math.min(Date.parse(sample.streak.start.time), Date.parse(date));
+  const last = Math.max(Date.parse(sample.streak.end.time), Date.parse(previous), Date.parse(date));
+  focusCandle(target, first - 6 * week, last + 6 * week, scroll);
 }
 
 function locate(sample, date) {
   if (!chart) return;
   selected = sample;
-  pinnedDate = date;
+  chartFocus = { sampleDate: date };
   for (const row of body.rows) row.classList.toggle('is-selected', row.dataset.signal === sample.streak.signal.time);
-  for (const button of ranges) updatePressed(button, false);
-  const previous = sample.extreme?.candle?.time ?? sample.streak.end.time;
-  const first = Math.min(Date.parse(sample.streak.start.time), Date.parse(date));
-  const last = Math.max(Date.parse(sample.streak.end.time), Date.parse(previous), Date.parse(date));
-  chart.timeScale().setVisibleRange({
-    from: new Date(first - 6 * week).toISOString().slice(0, 10),
-    to: new Date(last + 6 * week).toISOString().slice(0, 10),
-  });
   renderMarkers();
-  chartElement.scrollIntoView({ block: 'center', behavior: 'instant' });
-  const candle = candleByDate.get(date);
-  chart.setCrosshairPosition(candle.close, date, series);
-  renderOhlc(candle);
+  focusSample(sample, date, true);
 }
 
 function dateButton(sample, date, label, description) {
@@ -380,14 +542,21 @@ for (const button of directions) button.addEventListener('click', () => {
 });
 for (const button of ranges) button.addEventListener('click', () => {
   state.range = button.dataset.range;
+  chartFocus = null;
   for (const choice of ranges) updatePressed(choice, choice === button);
   if (chart) {
     pinnedDate = null;
     chart.clearCrosshairPosition();
     applyRange();
-    renderOhlc(weeks.at(-1));
+    renderOhlc(candles.at(-1));
   }
 });
+for (const button of intervalButtons) {
+  button.addEventListener('click', () => switchInterval(button.dataset.interval));
+}
+for (const button of eventButtons) {
+  button.addEventListener('click', () => toggleEvents(button));
+}
 logButton.addEventListener('click', () => {
   state.log = !state.log;
   updatePressed(logButton, state.log);
@@ -407,30 +576,74 @@ viewAtLeast.addEventListener('click', () => {
 });
 lookahead.addEventListener('change', refreshResults);
 
-async function load() {
+function loadSnapshot(interval) {
+  if (!snapshots.has(interval)) {
+    const request = fetch('./data/btc-' + interval + '.json').then(async response => {
+      if (!response.ok) throw new Error('行情文件请求失败');
+      const snapshot = await response.json();
+      const candles = snapshot[intervals[interval].key];
+      if (!Array.isArray(candles) || candles.length < 2) throw new Error('行情文件缺少 K 线');
+      return snapshot;
+    }).catch(error => {
+      snapshots.delete(interval);
+      throw error;
+    });
+    snapshots.set(interval, request);
+  }
+  return snapshots.get(interval);
+}
+
+async function switchInterval(interval) {
+  const request = ++intervalRequest;
   const status = byId('chart-status');
+  if (chart && state.interval === interval) {
+    status.hidden = true;
+    return;
+  }
+  const { key, unit } = intervals[interval];
+  status.textContent = '正在加载' + unit + '线行情…';
+  status.hidden = false;
   let snapshot;
   try {
-    const response = await fetch('./data/btc-weekly.json');
-    if (!response.ok) throw new Error('行情文件请求失败');
-    snapshot = await response.json();
-    if (!Array.isArray(snapshot.weeks) || snapshot.weeks.length < 2) throw new Error('行情文件缺少周线');
-    weeks = snapshot.weeks;
-    candleByDate = new Map(weeks.map(candle => [candle.time, candle]));
+    snapshot = await loadSnapshot(interval);
   } catch (error) {
-    status.textContent = '周线行情加载失败，请刷新页面重试。';
+    if (request === intervalRequest) status.textContent = unit + '线行情加载失败，请重新选择周期。';
     console.error(error);
     return;
   }
+  if (interval === 'weekly' && weeks !== snapshot.weeks) {
+    weeks = snapshot.weeks;
+    refreshResults();
+  }
+  if (request !== intervalRequest) return;
+  state.interval = interval;
+  candles = snapshot[key];
+  candleByDate = new Map(candles.map(candle => [candle.time, candle]));
+  pinnedDate = null;
+  for (const button of intervalButtons) updatePressed(button, button.dataset.interval === interval);
   renderHeader(snapshot);
   try {
-    buildChart();
+    if (!chart) buildChart();
+    chart.clearCrosshairPosition();
+    markers.setMarkers([]);
+    series.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+    for (const button of ranges) updatePressed(button, button.dataset.range === state.range);
+    applyRange();
+    const events = activeEvents();
+    if (!events.some(({ event }) => event === selectedEvent)) selectedEvent = events.at(-1)?.event;
+    renderEventList(events);
+    selectEvent(selectedEvent);
+    if (chartFocus?.event) {
+      focusEvent(chartFocus.event);
+    } else if (chartFocus?.sampleDate && selected
+      && [selected.streak.signal.time, selected.extreme?.candle?.time].includes(chartFocus.sampleDate)) {
+      focusSample(selected, chartFocus.sampleDate);
+    }
     status.hidden = true;
   } catch (error) {
     status.textContent = '图表加载失败，仍可查看下方历史样本。';
     console.error(error);
   }
-  refreshResults();
 }
 
-load();
+switchInterval('weekly');
