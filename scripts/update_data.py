@@ -201,10 +201,18 @@ def main():
         previous_close = preserved_days[-1]["close"] if preserved_days else None
         refreshed_days, through = aggregate_days(read_minutes(paths, start, now), previous_close)
 
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    required_through = max(today, daily_through or today, weekly_through or today)
-    if through is None or through < required_through:
-        raise ValueError(f"Upstream data is stale (through {through}). Kept the published data.")
+    if through is None:
+        raise ValueError("Upstream data contains no minutes in the refresh window.")
+    published_through = max(
+        (cutoff for cutoff in (daily_through, weekly_through) if cutoff is not None),
+        default=None,
+    )
+    if published_through is not None and through < published_through:
+        print(
+            f"::notice::Upstream covers through {through.isoformat()}; "
+            f"already published through {published_through.isoformat()}."
+        )
+        return
     days = preserved_days + refreshed_days
     weeks = preserved_weeks + aggregate_weeks(refreshed_days, through)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
