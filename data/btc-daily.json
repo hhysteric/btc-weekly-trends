@@ -1,7 +1,7 @@
 {
   "source": "Bitstamp BTC/USD",
   "sourceUrl": "https://github.com/ff137/bitstamp-btcusd-minute-data",
-  "updatedAt": "2026-12-07T04:42:00Z",
+  "updatedAt": "2026-12-09T08:00:00Z",
   "timezone": "UTC",
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -5470,6 +5470,8 @@
     {"time": "2026-12-04", "open": 52760.5, "high": 53530.0, "low": 41666.0, "close": 45413.76, "volume": 8627.38737289, "complete": true},
     {"time": "2026-12-05", "open": 45438.51, "high": 45870.71, "low": 40782.16, "close": 43025.04, "volume": 5762.17406478, "complete": true},
     {"time": "2026-12-06", "open": 43024.5, "high": 47278.22, "low": 42891.84, "close": 46405.63, "volume": 3089.21557192, "complete": true},
-    {"time": "2026-12-07", "open": 46384.76, "high": 47482.71, "low": 45840.02, "close": 47367.66, "volume": 587.9162947, "complete": false}
+    {"time": "2026-12-07", "open": 46384.76, "high": 48730.0, "low": 45840.02, "close": 47408.34, "volume": 3812.46546356, "complete": true},
+    {"time": "2026-12-08", "open": 47401.01, "high": 48150.0, "low": 46161.51, "close": 47287.13, "volume": 2160.52538935, "complete": true},
+    {"time": "2026-12-09", "open": 47285.11, "high": 48538.85, "low": 46804.81, "close": 48231.38, "volume": 271.66658075, "complete": false}
   ]
 }
