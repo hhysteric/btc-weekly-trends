@@ -2,7 +2,7 @@ name: Update BTC daily and weekly data
 
 on:
   schedule:
-    - cron: '23 23 * * *'
+    - cron: '23 */4 * * *'
   workflow_dispatch:
 
 jobs:
@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: write
+    outputs:
+      deploy: ${{ steps.publish.outputs.deploy }}
     concurrency:
       group: btc-weekly-data
       cancel-in-progress: false
@@ -24,22 +26,39 @@ jobs:
           python-version: '3.12'
       - name: Refresh and validate both candle datasets
         run: python scripts/update_data.py
-      - name: Push changes
+      - name: Push changes or check published data
+        id: publish
         env:
           BRANCH: ${{ github.event.repository.default_branch }}
+          PAGES_URL: https://hhysteric.github.io/btc-weekly-trends
         run: |
           git add data/btc-daily.json data/btc-weekly.json
-          if git diff --cached --quiet; then
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update BTC daily and weekly candles"
+            git pull --rebase origin "$BRANCH"
+            git push origin "HEAD:$BRANCH"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update BTC daily and weekly candles"
-          git pull --rebase origin "$BRANCH"
-          git push origin "HEAD:$BRANCH"
+
+          revision=$(git rev-parse HEAD)
+          for filename in btc-daily.json btc-weekly.json; do
+            if ! curl --fail --silent --show-error --location --retry 1 --max-time 15 \
+              --output "$RUNNER_TEMP/published.json" "$PAGES_URL/data/$filename?revision=$revision" ||
+              ! cmp --silent "data/$filename" "$RUNNER_TEMP/published.json"; then
+              echo "Published $filename does not match the repository; requesting deployment."
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "GitHub Pages already serves both datasets."
+          echo "deploy=false" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: update
+    if: needs.update.outputs.deploy == 'true'
     uses: ./.github/workflows/pages.yml
     permissions:
       contents: read
